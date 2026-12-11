@@ -6,6 +6,8 @@
 <title>Бюджет колледжа</title>
 <meta name="claude:search" content="Сайт учёта бюджета колледжа по статьям доходов и расходов (доставка и другие). Администратор загружает таблицу Excel, сотрудники создают заявки по кафедрам и статьям, директор подтверждает или отклоняет их. Показаны общий бюджет, траты, остаток и дни до конца месяца.">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 :root{--bg:#f3f5f9;--card:#fff;--ink:#1b263b;--mut:#6b7590;--line:#dfe3ec;--pri:#3b5bf5;--sec:#eceff8;--ok:#1f9d55;--no:#d64545;--head:#1b263b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141f;--card:#192032;--ink:#e8ebf4;--mut:#9aa4bd;--line:#2a3350;--sec:#252e48;--head:#0b0e17;color-scheme:dark}}
@@ -28,7 +30,7 @@ h2{font-size:30px;margin:0 0 4px}
 .neg{color:var(--no)}
 h3{margin:0 0 14px;font-size:20px}
 label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
-input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)}
+input,select,textarea{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)}
 header select{width:auto;background:#26324d;color:#fff;border-color:#3a4766}
 .form{max-width:520px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
@@ -46,6 +48,11 @@ th{color:var(--mut);font-weight:600;font-size:13px}
 .pending{background:#fff1cf;color:#8a5a00}.approved{background:#d8f3e3;color:#17703d}.rejected{background:#fbdcdc;color:#a52a2a}
 .empty{color:var(--mut);padding:14px 0}
 .info{display:none;gap:14px;flex-wrap:wrap;margin:0 0 16px}.info div{background:var(--sec);border-radius:12px;padding:10px 16px}.info span{display:block;color:var(--mut);font-size:13px}.info b{font-size:22px}
+.who{cursor:pointer;border-bottom:1px dotted var(--mut);color:inherit;text-decoration:none}
+textarea{resize:vertical}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:80vh;overflow:auto}
+.dlg h3{margin:0 0 4px}.dlg .meta{color:var(--mut);font-size:13px;margin-bottom:14px}.dlg .lbl{font-weight:600;font-size:13px;color:var(--mut);margin:12px 0 4px}.dlg .txt{white-space:pre-wrap;word-break:break-word}.dlg img{max-width:100%;border-radius:8px;margin-top:8px}
 .msg{margin-top:10px;font-size:14px;color:var(--no);min-height:18px}
 </style>
 </head>
@@ -56,7 +63,7 @@ th{color:var(--mut);font-weight:600;font-size:13px}
 </header>
 <main>
   <h2>Управление бюджетом</h2>
-  <p class="sub">Учёт выделенных средств, расходов и согласование заявок.</p>
+  <p class="sub">Учёт выделенных средств, расходов и согласование заявок. <span class="month" id="sync"></span></p>
   <div class="cards">
     <div class="card"><small>Общий бюджет (все статьи)</small><b id="total"></b></div>
     <div class="card"><small>Фактические траты</small><b id="spent"></b></div>
@@ -91,6 +98,10 @@ th{color:var(--mut);font-weight:600;font-size:13px}
       <select id="art"></select>
       <label for="cost">Сумма (руб.)</label>
       <input id="cost" type="number" min="1" placeholder="Например, 1500">
+      <label for="cmt">Комментарий (необязательно)</label>
+      <textarea id="cmt" rows="3" placeholder="Зачем нужна заявка, подробности"></textarea>
+      <label for="att">Прикрепить файл (необязательно, до 1 МБ)</label>
+      <input id="att" type="file">
       <div class="row" style="margin-top:16px"><button class="p" id="send">Отправить заявку</button></div>
       <div class="msg" id="smsg"></div>
     </div>
@@ -119,14 +130,25 @@ th{color:var(--mut);font-weight:600;font-size:13px}
     </div>
   </div>
 </main>
+<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>
 <script>
 const KEY="college-budget-v2";
-const ADMIN_PASSWORD="123456"; // ← ИЗМЕНИТЕ ПАРОЛЬ ЗДЕСЬ
+const ADMIN_PASSWORD="admin123"; // ← ИЗМЕНИТЕ ПАРОЛЬ ЗДЕСЬ
 let S={arts:[],depts:[],reqs:[]};
-try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+// ===== ОБЩАЯ БАЗА (Firebase). Вставьте сюда свои данные из Firebase (см. инструкцию) =====
+const firebaseConfig={
+  apiKey:"AIzaSyC24ZfHWV_sFFySiDUsFr03au6M3_qX80I",
+  authDomain:"praktika-be328.firebaseapp.com",
+  databaseURL:"https://praktika-be328-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:"praktika-be328"
+};
+const useDB=!/ВСТАВЬТЕ/.test(firebaseConfig.apiKey+firebaseConfig.databaseURL);
+let dbRef=null;
+if(useDB){try{firebase.initializeApp(firebaseConfig);dbRef=firebase.database().ref("budget")}catch(e){}}
+if(!dbRef){try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}}
 const $=id=>document.getElementById(id);
 const rub=n=>n.toLocaleString("ru-RU")+" ₽";
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{if(dbRef){dbRef.set(JSON.parse(JSON.stringify(S))).catch(()=>{$("sync").textContent="Ошибка сохранения"});return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 // Конец периода: null = конец текущего месяца, либо дата вида "2026-12-31"
 const PERIOD_END=null;
@@ -162,7 +184,7 @@ function render(){
   $("daysA").textContent=days+" дн.";
   $("arts").innerHTML=S.arts.map(a=>{const p=appr(r=>r.art===a.name),l=a.plan-a.fact-p;return `<tr><td>${esc(a.name)}</td><td>${rub(a.plan)}</td><td>${rub(a.fact)}</td><td>${rub(p)}</td><td class="${l<0?"neg":""}"><b>${rub(l)}</b></td></tr>`}).join("");
   $("noart").style.display=S.arts.length?"none":"";
-  $("reqs").innerHTML=S.reqs.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.who)}</td><td>${esc(r.dept)}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"}">${leftTxt(r.art)}</td><td>${rub(r.cost)}</td><td><span class="st ${r.status}">${label[r.status]}</span></td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${r.status==="pending"?`<button class="ok" data-a="approved" data-id="${r.id}">Подтвердить</button> <button class="no" data-a="rejected" data-id="${r.id}">Отклонить</button>`:""}</td></tr>`).join("");
+  $("reqs").innerHTML=S.reqs.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${admin?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"}">${leftTxt(r.art)}</td><td>${rub(r.cost)}</td><td><span class="st ${r.status}">${label[r.status]}</span></td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${r.status==="pending"?`<button class="ok" data-a="approved" data-id="${r.id}">Подтвердить</button> <button class="no" data-a="rejected" data-id="${r.id}">Отклонить</button>`:""}</td></tr>`).join("");
   $("noreq").style.display=S.reqs.length?"none":"";
   $("depts").innerHTML=S.depts.map(d=>`<tr><td>${esc(d.name)}</td><td><b>${rub(appr(r=>r.dept===d.name))}</b></td><td class="adm" style="display:${admin?"":"none"}"><button class="no" data-del="${esc(d.name)}">Удалить</button></td></tr>`).join("");
   $("nodept").style.display=S.depts.length?"none":"";
@@ -179,6 +201,8 @@ $("mode").onchange=()=>{
 };
 const isAdmin=()=>$("mode").value==="admin"&&unlocked;
 $("reqs").onclick=e=>{
+  const v=e.target.closest("[data-view]");
+  if(v){e.preventDefault();if(isAdmin())showReq(v.dataset.view);return}
   const b=e.target.closest("button[data-id]");if(!b||!isAdmin())return;
   const r=S.reqs.find(x=>x.id==b.dataset.id);if(!r)return;
   if(b.dataset.a==="approved"){
@@ -201,16 +225,46 @@ $("depts").onclick=e=>{
   if(!confirm("Удалить кафедру «"+n+"» вместе с её заявками?"))return;
   S.depts=S.depts.filter(d=>d.name!==n);S.reqs=S.reqs.filter(r=>r.dept!==n);save();render();
 };
-$("send").onclick=()=>{
+const putFile=(id,o)=>dbRef?firebase.database().ref("files/"+id).set(o):Promise.resolve(localStorage.setItem("cb-file-"+id,JSON.stringify(o)));
+const getFile=async id=>{if(dbRef){const sn=await firebase.database().ref("files/"+id).once("value");return sn.val()}const x=localStorage.getItem("cb-file-"+id);return x?JSON.parse(x):null};
+function closeReq(){$("ov").style.display="none"}
+$("ov").onclick=e=>{if(e.target.id==="ov"||e.target.closest("[data-close]"))closeReq()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeReq()});
+async function showReq(id){
+  const q=S.reqs.find(x=>x.id==id);if(!q)return;
+  $("dlg").innerHTML=`<h3>${esc(q.who)}</h3><div class="meta">${esc(q.dept)} · ${esc(q.art||"—")} · ${rub(q.cost)} · ${esc(q.date)}</div>
+    <div class="lbl">Комментарий</div><div class="txt">${q.comment?esc(q.comment):"Комментария нет."}</div>
+    <div class="lbl">Файл</div><div id="fbox">${q.file?"Загрузка файла…":"Файл не прикреплён."}</div>
+    <div class="row" style="margin-top:16px"><button data-close>Закрыть</button></div>`;
+  $("ov").style.display="flex";
+  if(!q.file)return;
+  try{
+    const f=await getFile(q.id);
+    if(!f||!/^data:/.test(f.data||"")){$("fbox").textContent="Файл не найден.";return}
+    $("fbox").innerHTML=`<a class="who" download="${esc(f.name)}" href="${f.data}">📎 ${esc(f.name)}</a>`+(/^data:image\//.test(f.data)?`<img src="${f.data}" alt="">`:"");
+  }catch(e){$("fbox").textContent="Не удалось загрузить файл."}
+}
+$("send").onclick=async()=>{
   const who=$("who").value.trim(),dept=$("dept").value,art=$("art").value,cost=Math.round(+$("cost").value),m=$("smsg");
+  const comment=$("cmt").value.trim(),file=$("att").files[0];
   m.style.color="var(--no)";
   if(!S.depts.length){m.textContent="Кафедры ещё не добавлены администратором.";return}
   if(!S.arts.length){m.textContent="Бюджет ещё не загружен администратором.";return}
   if(!who){m.textContent="Укажите ФИО сотрудника.";return}
   if(!(cost>0)){m.textContent="Введите сумму.";return}
-  S.reqs.push({id:Date.now(),who,dept,art,cost,date:new Date().toLocaleDateString("ru-RU"),status:"pending"});
-  save();render();$("who").value="";$("cost").value="";
-  m.style.color="var(--ok)";m.textContent="Заявка отправлена на рассмотрение.";
+  if(file&&file.size>1048576){m.textContent="Файл больше 1 МБ, выберите поменьше.";return}
+  $("send").disabled=true;
+  try{
+    const id=Date.now();let fname="";
+    if(file){
+      const data=await new Promise((ok,bad)=>{const rd=new FileReader();rd.onload=()=>ok(rd.result);rd.onerror=bad;rd.readAsDataURL(file)});
+      await putFile(id,{name:file.name,data});fname=file.name;
+    }
+    S.reqs.push({id,who,dept,art,cost,comment,file:fname,date:new Date().toLocaleDateString("ru-RU"),status:"pending"});
+    save();render();$("who").value="";$("cost").value="";$("cmt").value="";$("att").value="";
+    m.style.color="var(--ok)";m.textContent="Заявка отправлена на рассмотрение.";
+  }catch(e){m.textContent="Не удалось отправить заявку с файлом. Попробуйте ещё раз."}
+  $("send").disabled=false;
 };
 $("up").onclick=()=>{
   if(!isAdmin())return;
@@ -259,6 +313,14 @@ $("down").onclick=()=>{
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.reqs.map(r=>({"Дата":r.date,"Сотрудник":r.who,"Кафедра":r.dept,"Статья":r.art||"","Сумма":r.cost,"Статус":label[r.status]}))),"Заявки");
   XLSX.writeFile(wb,"budget.xlsx");
 };
+if(dbRef){
+  $("sync").textContent="Подключение…";
+  dbRef.on("value",snap=>{
+    const v=snap.val()||{};
+    S={arts:v.arts||[],depts:v.depts||[],reqs:v.reqs||[]};
+    $("sync").textContent="Общая база подключена";render();
+  },()=>{$("sync").textContent="Нет доступа к базе";});
+}else{$("sync").textContent="Данные только на этом устройстве";}
 render();
 </script>
 </body>
