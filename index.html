@@ -94,6 +94,8 @@ textarea{resize:vertical}
       <input id="who" placeholder="Иванов Иван Иванович">
       <label for="dept">Выберите кафедру</label>
       <select id="dept"></select>
+      <label for="con">Контрагент</label>
+      <select id="con"></select>
       <label for="art">Статья расходов</label>
       <select id="art"></select>
       <label for="cost">Сумма (руб.)</label>
@@ -111,7 +113,7 @@ textarea{resize:vertical}
     <h3 id="reqTitle">Заявки</h3>
     <div class="info" id="finInfo"><div><span>Одобрено заявок</span><b id="finN"></b></div><div><span>На сумму</span><b id="finSum"></b></div></div>
     <div class="info" id="dirInfo"><div><span>Остаток бюджета</span><b id="leftA"></b></div><div><span>До конца месяца</span><b id="daysA"></b></div></div>
-    <div class="wrap"><table><thead><tr><th>Дата</th><th>Сотрудник</th><th>Кафедра</th><th>Статья</th><th class="adm">Остаток</th><th>Сумма</th><th class="fin">Комментарий</th><th class="fin">Файл</th><th>Статус</th><th class="adm"></th></tr></thead><tbody id="reqs"></tbody></table></div>
+    <div class="wrap"><table><thead><tr><th>Дата</th><th>Сотрудник</th><th>Кафедра</th><th class="priv">Контрагент</th><th>Статья</th><th class="adm">Остаток</th><th>Сумма</th><th class="fin">Комментарий</th><th class="fin">Файл</th><th>Статус</th><th class="adm"></th></tr></thead><tbody id="reqs"></tbody></table></div>
     <div class="empty" id="noreq">Заявок пока нет.</div>
   </div>
 
@@ -136,7 +138,7 @@ textarea{resize:vertical}
 const KEY="college-budget-v2";
 const ADMIN_PASSWORD="123456";   // ← пароль администратора
 const FINANCE_PASSWORD="123456"; // ← пароль режима «Финансы»
-let S={arts:[],depts:[],reqs:[]};
+let S={arts:[],depts:[],reqs:[],cons:[]};
 // ===== ОБЩАЯ БАЗА (Firebase). Вставьте сюда свои данные из Firebase (см. инструкцию) =====
 const firebaseConfig={
   apiKey:"AIzaSyC24ZfHWV_sFFySiDUsFr03au6M3_qX80I",
@@ -172,15 +174,20 @@ function render(){
   $("total").textContent=rub(T.t);
   $("spent").textContent=rub(T.sp);
   $("left").textContent=rub(T.left);$("left").className=T.left<0?"neg":"";
-  const sd=$("dept").value,sa=$("art").value;
+  const sd=$("dept").value,sc=$("con").value,sa=$("art").value;
   $("dept").innerHTML=opts(S.depts.map(d=>d.name),"Кафедры не добавлены");
-  $("art").innerHTML=opts(S.arts.map(a=>a.name),"Статьи не загружены");
   if(S.depts.some(d=>d.name===sd))$("dept").value=sd;
-  if(S.arts.some(a=>a.name===sa))$("art").value=sa;
+  $("con").innerHTML=S.cons.length?'<option value="">Выберите контрагента</option>'+S.cons.map(c=>`<option>${esc(c.name)}</option>`).join(""):'<option value="">Контрагенты не загружены</option>';
+  if(S.cons.some(c=>c.name===sc))$("con").value=sc;
+  const cc=S.cons.find(c=>c.name===$("con").value);
+  const known=S.arts.map(a=>a.name),alist=cc?cc.arts.filter(x=>known.includes(x)):known;
+  $("art").innerHTML=opts(alist,"Статьи не загружены");
+  $("art").value=alist.includes(sa)?sa:(alist[0]||"");
   document.querySelectorAll(".adm").forEach(e=>e.style.display=admin?"":"none");
   $("budgetPanel").style.display=admin?"":"none";
   $("newPanel").style.display=(admin||fin)?"none":"";
   ["cards","artPanel","deptPanel"].forEach(i=>$(i).style.display=fin?"none":"");
+  document.querySelectorAll(".priv").forEach(e=>e.style.display=(admin||fin)?"":"none");
   document.querySelectorAll(".fin").forEach(e=>e.style.display=fin?"":"none");
   $("finInfo").style.display=fin?"flex":"none";
   $("reqTitle").textContent=fin?"Одобренные заявки":"Заявки";
@@ -193,7 +200,7 @@ function render(){
   $("arts").innerHTML=S.arts.map(a=>{const p=appr(r=>r.art===a.name),l=a.plan-a.fact-p;return `<tr><td>${esc(a.name)}</td><td>${rub(a.plan)}</td><td>${rub(a.fact)}</td><td>${rub(p)}</td><td class="${l<0?"neg":""}"><b>${rub(l)}</b></td></tr>`}).join("");
   $("noart").style.display=S.arts.length?"none":"";
   const priv=admin||fin;
-  $("reqs").innerHTML=list.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${priv?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"}">${leftTxt(r.art)}</td><td>${rub(r.cost)}</td><td class="fin" style="display:${fin?"":"none"};max-width:240px;white-space:pre-wrap;word-break:break-word">${esc(r.comment||"—")}</td><td class="fin" style="display:${fin?"":"none"}">${r.file?`<a href="#" class="who" data-view="${r.id}">📎 ${esc(r.file)}</a>`:"—"}</td><td><span class="st ${r.status}">${label[r.status]}</span></td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${r.status==="pending"?`<button class="ok" data-a="approved" data-id="${r.id}">Подтвердить</button> <button class="no" data-a="rejected" data-id="${r.id}">Отклонить</button>`:""}</td></tr>`).join("");
+  $("reqs").innerHTML=list.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${priv?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td class="priv" style="display:${priv?"":"none"}">${esc(r.con||"—")}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"}">${leftTxt(r.art)}</td><td>${rub(r.cost)}</td><td class="fin" style="display:${fin?"":"none"};max-width:240px;white-space:pre-wrap;word-break:break-word">${esc(r.comment||"—")}</td><td class="fin" style="display:${fin?"":"none"}">${r.file?`<a href="#" class="who" data-view="${r.id}">📎 ${esc(r.file)}</a>`:"—"}</td><td><span class="st ${r.status}">${label[r.status]}</span></td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${r.status==="pending"?`<button class="ok" data-a="approved" data-id="${r.id}">Подтвердить</button> <button class="no" data-a="rejected" data-id="${r.id}">Отклонить</button>`:""}</td></tr>`).join("");
   $("noreq").style.display=list.length?"none":"";$("noreq").textContent=fin?"Одобренных заявок пока нет.":"Заявок пока нет.";
   $("depts").innerHTML=S.depts.map(d=>`<tr><td>${esc(d.name)}</td><td><b>${rub(appr(r=>r.dept===d.name))}</b></td><td class="adm" style="display:${admin?"":"none"}"><button class="no" data-del="${esc(d.name)}">Удалить</button></td></tr>`).join("");
   $("nodept").style.display=S.depts.length?"none":"";
@@ -244,7 +251,7 @@ $("ov").onclick=e=>{if(e.target.id==="ov"||e.target.closest("[data-close]"))clos
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeReq()});
 async function showReq(id){
   const q=S.reqs.find(x=>x.id==id);if(!q)return;
-  $("dlg").innerHTML=`<h3>${esc(q.who)}</h3><div class="meta">${esc(q.dept)} · ${esc(q.art||"—")} · ${rub(q.cost)} · ${esc(q.date)}</div>
+  $("dlg").innerHTML=`<h3>${esc(q.who)}</h3><div class="meta">${esc(q.dept)} · ${q.con?esc(q.con)+" · ":""}${esc(q.art||"—")} · ${rub(q.cost)} · ${esc(q.date)}</div>
     <div class="lbl">Комментарий</div><div class="txt">${q.comment?esc(q.comment):"Комментария нет."}</div>
     <div class="lbl">Файл</div><div id="fbox">${q.file?"Загрузка файла…":"Файл не прикреплён."}</div>
     <div class="row" style="margin-top:16px"><button data-close>Закрыть</button></div>`;
@@ -256,13 +263,15 @@ async function showReq(id){
     $("fbox").innerHTML=`<a class="who" download="${esc(f.name)}" href="${f.data}">📎 ${esc(f.name)}</a>`+(/^data:image\//.test(f.data)?`<img src="${f.data}" alt="">`:"");
   }catch(e){$("fbox").textContent="Не удалось загрузить файл."}
 }
+$("con").onchange=()=>{const cc=S.cons.find(c=>c.name===$("con").value);$("art").innerHTML=opts((cc?cc.arts.filter(x=>S.arts.some(a=>a.name===x)):S.arts.map(a=>a.name)),"Статьи не загружены")};
 $("send").onclick=async()=>{
-  const who=$("who").value.trim(),dept=$("dept").value,art=$("art").value,cost=Math.round(+$("cost").value),m=$("smsg");
+  const who=$("who").value.trim(),dept=$("dept").value,art=$("art").value,con=$("con").value,cost=Math.round(+$("cost").value),m=$("smsg");
   const comment=$("cmt").value.trim(),file=$("att").files[0];
   m.style.color="var(--no)";
   if(!S.depts.length){m.textContent="Кафедры ещё не добавлены администратором.";return}
   if(!S.arts.length){m.textContent="Бюджет ещё не загружен администратором.";return}
   if(!who){m.textContent="Укажите ФИО сотрудника.";return}
+  if(S.cons.length&&!con){m.textContent="Выберите контрагента.";return}
   if(!(cost>0)){m.textContent="Введите сумму.";return}
   if(file&&file.size>1048576){m.textContent="Файл больше 1 МБ, выберите поменьше.";return}
   $("send").disabled=true;
@@ -272,7 +281,7 @@ $("send").onclick=async()=>{
       const data=await new Promise((ok,bad)=>{const rd=new FileReader();rd.onload=()=>ok(rd.result);rd.onerror=bad;rd.readAsDataURL(file)});
       await putFile(id,{name:file.name,data});fname=file.name;
     }
-    S.reqs.push({id,who,dept,art,cost,comment,file:fname,date:new Date().toLocaleDateString("ru-RU"),status:"pending"});
+    S.reqs.push({id,who,dept,con,art,cost,comment,file:fname,date:new Date().toLocaleDateString("ru-RU"),status:"pending"});
     save();render();$("who").value="";$("cost").value="";$("cmt").value="";$("att").value="";
     m.style.color="var(--ok)";m.textContent="Заявка отправлена на рассмотрение.";
   }catch(e){m.textContent="Не удалось отправить заявку с файлом. Попробуйте ещё раз."}
@@ -298,17 +307,20 @@ $("up").onclick=()=>{
         if(/план/i.test(String(c)))pc.push(i);
         if(/факт|трат/i.test(String(c)))fc.push(i)});
       const num=(r,cs)=>cs.reduce((a,c)=>a+(+String(r[c]).replace(/\s/g,"").replace(",",".")||0),0);
-      const map=new Map();
+      const map=new Map(),cm=new Map();
+      const cci=A[h].findIndex(c=>/контрагент/i.test(String(c)));
       for(let i=start;i<A.length;i++){
         const r=A[i],name=String(r[nc]??"").trim();
         if(!name||/^(итого|остаток|общий бюджет|как заполнять)/i.test(name))continue;
+        const cn=cci>=0?String(r[cci]??"").trim():"";
+        if(cn&&!/^(итого|остаток|общий бюджет|как заполнять)/i.test(cn)){const o2=cm.get(cn)||{name:cn,arts:[]};if(!o2.arts.includes(name))o2.arts.push(name);cm.set(cn,o2)}
         const o=map.get(name)||{name,plan:0,fact:0};
         o.plan+=Math.round(num(r,pc));o.fact+=Math.round(num(r,fc));map.set(name,o);
       }
       const arts=[...map.values()];
       if(!arts.length||sum(arts,"plan")<=0)throw 0;
-      S.arts=arts;save();render();
-      m.style.color="var(--ok)";m.textContent="Загружено статей: "+arts.length+". Общий бюджет: "+rub(sum(arts,"plan"))+".";
+      S.arts=arts;S.cons=[...cm.values()];save();render();
+      m.style.color="var(--ok)";m.textContent="Загружено статей: "+arts.length+", контрагентов: "+S.cons.length+". Общий бюджет: "+rub(sum(arts,"plan"))+".";
     }catch(e){m.style.color="var(--no)";m.textContent="Не удалось прочитать файл. Нужны колонки «Статья доходов/расходов» и «План».";}
   };
   rd.readAsArrayBuffer(f);
@@ -317,19 +329,22 @@ $("down").onclick=()=>{
   const wb=XLSX.utils.book_new();
   const mn=now.toLocaleDateString("ru-RU",{month:"long"}),ML=mn.charAt(0).toUpperCase()+mn.slice(1);
   const aoa=[["Контрагент","№ Договора","Статья доходов/расходов",ML,""],["","","","План","Факт"]];
-  S.arts.forEach(a=>aoa.push(["","",a.name,a.plan,a.fact+appr(r=>r.art===a.name)]));
+  S.arts.forEach(a=>{
+    const cs=S.cons.filter(c=>c.arts.includes(a.name)).map(c=>c.name);
+    (cs.length?cs:[""]).forEach((c,k)=>aoa.push([c,"",a.name,k?"":a.plan,k?"":a.fact+appr(r=>r.art===a.name)]));
+  });
   const bs=XLSX.utils.aoa_to_sheet(aoa);
   bs["!merges"]=[{s:{r:0,c:3},e:{r:0,c:4}},{s:{r:0,c:0},e:{r:1,c:0}},{s:{r:0,c:1},e:{r:1,c:1}},{s:{r:0,c:2},e:{r:1,c:2}}];
   bs["!cols"]=[{wch:30},{wch:14},{wch:28},{wch:12},{wch:12}];
   XLSX.utils.book_append_sheet(wb,bs,"Бюджет");
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.reqs.map(r=>({"Дата":r.date,"Сотрудник":r.who,"Кафедра":r.dept,"Статья":r.art||"","Сумма":r.cost,"Статус":label[r.status]}))),"Заявки");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.reqs.map(r=>({"Дата":r.date,"Сотрудник":r.who,"Кафедра":r.dept,"Контрагент":r.con||"","Статья":r.art||"","Сумма":r.cost,"Статус":label[r.status]}))),"Заявки");
   XLSX.writeFile(wb,"budget.xlsx");
 };
 if(dbRef){
   $("sync").textContent="Подключение…";
   dbRef.on("value",snap=>{
     const v=snap.val()||{};
-    S={arts:v.arts||[],depts:v.depts||[],reqs:v.reqs||[]};
+    S={arts:v.arts||[],depts:v.depts||[],reqs:v.reqs||[],cons:(v.cons||[]).map(c=>({name:c.name,arts:c.arts||[]}))};
     $("sync").textContent="Общая база подключена";render();
   },()=>{$("sync").textContent="Нет доступа к базе";});
 }else{$("sync").textContent="Данные только на этом устройстве";}
