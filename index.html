@@ -59,13 +59,14 @@ textarea{resize:vertical}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
 .dlg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:80vh;overflow:auto}
 .dlg h3{margin:0 0 4px}.dlg .meta{color:var(--mut);font-size:13px;margin-bottom:14px}.dlg .lbl{font-weight:600;font-size:13px;color:var(--mut);margin:12px 0 4px}.dlg .txt{white-space:pre-wrap;word-break:break-word}.dlg img{max-width:100%;border-radius:8px;margin-top:8px}
+.hr{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#userBox{color:#fff;font-size:14px}#userBox button{padding:5px 10px;font-size:13px;background:#26324d;color:#fff;margin-left:6px}
 .msg{margin-top:10px;font-size:14px;color:var(--no);min-height:18px}
 </style>
 </head>
 <body>
 <header>
   <div><h1>БЮДЖЕТ КОЛЛЕДЖА</h1><p>Система учёта расходов по статьям</p></div>
-  <select id="mode"><option value="staff">Режим сотрудника</option><option value="admin">Режим администратора</option><option value="finance">Режим «Финансы»</option></select>
+  <div class="hr"><span id="userBox" style="display:none"></span><select id="mode"><option value="staff">Режим сотрудника</option><option value="admin">Режим администратора</option><option value="finance">Режим «Финансы»</option></select></div>
 </header>
 <main>
   <h2>Управление бюджетом</h2>
@@ -91,6 +92,17 @@ textarea{resize:vertical}
     </div>
     <p class="hint">Из Excel берутся статьи из колонки «Статья доходов/расходов», их бюджет (сумма колонок «План» за все месяцы) и факт (сумма колонок «Факт»). Колонка «Итого» не учитывается. Общий бюджет — сумма планов всех статей. Кафедры файлом не меняются.</p>
     <div class="msg" id="fmsg"></div>
+  </div>
+
+  <div class="panel" id="loginPanel" style="display:none">
+    <h3>Вход сотрудника</h3>
+    <div class="form">
+      <label for="lname">Ваше ФИО</label>
+      <input id="lname" placeholder="Иванов Иван Иванович" autocomplete="name">
+      <div class="row" style="margin-top:16px"><button class="p" id="lgo">Войти</button></div>
+      <p class="hint">После входа вы будете видеть только свои заявки. Вводите ФИО так же, как при подаче заявок.</p>
+      <div class="msg" id="lmsg"></div>
+    </div>
   </div>
 
   <div class="panel" id="newPanel">
@@ -161,6 +173,8 @@ const $=id=>document.getElementById(id);
 const normCon=c=>({name:c.name,items:c.items||(c.arts||[]).map(a=>({art:a,plan:0,fact:0}))});
 S.cons=(S.cons||[]).map(normCon);
 let editId=null;
+let me="";try{me=localStorage.getItem("cb-me")||""}catch(e){}
+const key=x=>String(x||"").trim().replace(/\s+/g," ").toLowerCase();
 const rub=n=>n.toLocaleString("ru-RU")+" ₽";
 const save=()=>{if(dbRef){dbRef.set(JSON.parse(JSON.stringify(S))).catch(()=>{$("sync").textContent="Ошибка сохранения"});return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -209,15 +223,22 @@ function render(){
   $("art").value=alist.includes(sa)?sa:(alist[0]||"");
   document.querySelectorAll(".adm").forEach(e=>e.style.display=admin?"":"none");
   $("budgetPanel").style.display=admin?"":"none";
-  $("newPanel").style.display=(admin||fin)?"none":"";
-  ["cards","artPanel","deptPanel"].forEach(i=>$(i).style.display=fin?"none":"");
+  const staff=!admin&&!fin;
+  $("newPanel").style.display=(staff&&me)?"":"none";
+  $("cards").style.display=fin?"none":"";$("deptPanel").style.display=fin?"none":"";
+  $("artPanel").style.display=admin?"":"none";
+  $("loginPanel").style.display=(staff&&!me)?"":"none";
+  $("reqPanel").style.display=(staff&&!me)?"none":"";
+  $("userBox").style.display=(staff&&me)?"":"none";
+  $("userBox").innerHTML=`👤 ${esc(me)} <button id="logout">Выйти</button>`;
+  if(me)$("who").value=me;$("who").readOnly=!!me;
   if(admin)$("artPanel").parentNode.insertBefore($("reqPanel"),$("artPanel"));else $("newPanel").after($("reqPanel"));
   updateConInfo();
   document.querySelectorAll(".priv").forEach(e=>e.style.display=(admin||fin)?"":"none");
   document.querySelectorAll(".fin").forEach(e=>e.style.display=fin?"":"none");
   $("finInfo").style.display=fin?"flex":"none";
-  $("reqTitle").textContent=fin?"Одобренные заявки":"Заявки";
-  const list=S.reqs.filter(q=>!fin||q.status==="approved");
+  $("reqTitle").textContent=fin?"Одобренные заявки":staff?"Мои заявки":"Заявки";
+  const list=S.reqs.filter(q=>fin?q.status==="approved":staff?key(q.who)===key(me):true);
   $("finN").textContent=list.length;$("finSum").textContent=rub(sum(list,"cost"));
   $("addDept").style.display=admin?"":"none";
   $("dirInfo").style.display=admin?"flex":"none";
@@ -227,7 +248,7 @@ function render(){
   $("noart").style.display=S.arts.length?"none":"";
   const priv=admin||fin;
   $("reqs").innerHTML=list.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${priv?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td class="priv" style="display:${priv?"":"none"}">${esc(r.con||"—")}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${leftTxt(r.art)}</td><td style="white-space:nowrap">${rub(r.cost)}</td><td class="fin" style="display:${fin?"":"none"};max-width:240px;white-space:pre-wrap;word-break:break-word">${esc(r.comment||"—")}</td><td class="fin" style="display:${fin?"":"none"}">${r.file?`<a href="#" class="who" data-view="${r.id}">📎 ${esc(r.file)}</a>`:"—"}</td><td><span class="st ${r.status}">${label[r.status]}</span>${r.note&&(r.status==="revision"||r.status==="rejected")?`<div class="hint" style="margin:4px 0 0;max-width:220px">${esc(r.note)}</div>`:""}</td><td>${actions(r,admin,fin)}</td></tr>`).join("");
-  $("noreq").style.display=list.length?"none":"";$("noreq").textContent=fin?"Одобренных заявок пока нет.":"Заявок пока нет.";
+  $("noreq").style.display=list.length?"none":"";$("noreq").textContent=fin?"Одобренных заявок пока нет.":staff?"У вас пока нет заявок.":"Заявок пока нет.";
   $("depts").innerHTML=S.depts.map(d=>`<tr><td>${esc(d.name)}</td><td><b>${rub(appr(r=>r.dept===d.name))}</b></td><td class="adm" style="display:${admin?"":"none"}"><button class="no" data-del="${esc(d.name)}">Удалить</button></td></tr>`).join("");
   $("nodept").style.display=S.depts.length?"none":"";
 }
@@ -245,8 +266,17 @@ $("mode").onchange=()=>{
 };
 const isAdmin=()=>$("mode").value==="admin"&&unlocked.admin;
 const isFin=()=>$("mode").value==="finance"&&unlocked.finance;
-function endEdit(){editId=null;$("send").textContent="Отправить заявку";$("cancelEdit").style.display="none";$("who").value="";$("cost").value="";$("cmt").value="";$("att").value=""}
+function endEdit(){editId=null;$("send").textContent="Отправить заявку";$("cancelEdit").style.display="none";$("who").value=me;$("cost").value="";$("cmt").value="";$("att").value=""}
 $("cancelEdit").onclick=endEdit;
+function login(){
+  const n=$("lname").value.trim().replace(/\s+/g," "),m=$("lmsg");
+  if(n.length<2){m.textContent="Введите ФИО.";return}
+  me=n;try{localStorage.setItem("cb-me",me)}catch(e){}
+  m.textContent="";$("lname").value="";render();
+}
+$("lgo").onclick=login;
+$("lname").onkeydown=e=>{if(e.key==="Enter")login()};
+$("userBox").onclick=e=>{if(e.target.id==="logout"){me="";try{localStorage.removeItem("cb-me")}catch(x){}endEdit();render()}};
 $("reqs").onclick=e=>{
   const v=e.target.closest("[data-view]");
   if(v){e.preventDefault();if(isAdmin()||isFin())showReq(v.dataset.view);return}
@@ -306,7 +336,7 @@ async function showReq(id){
 }
 $("con").onchange=()=>{updateConInfo();const cc=S.cons.find(c=>c.name===$("con").value);$("art").innerHTML=opts((cc?cc.items.map(i=>i.art).filter(x=>S.arts.some(a=>a.name===x)):S.arts.map(a=>a.name)),"Статьи не загружены")};
 $("send").onclick=async()=>{
-  const who=$("who").value.trim(),dept=$("dept").value,art=$("art").value,con=$("con").value,cost=Math.round(+$("cost").value),m=$("smsg");
+  const who=(me||$("who").value).trim(),dept=$("dept").value,art=$("art").value,con=$("con").value,cost=Math.round(+$("cost").value),m=$("smsg");
   const comment=$("cmt").value.trim(),file=$("att").files[0];
   m.style.color="var(--no)";
   if(!S.depts.length){m.textContent="Кафедры ещё не добавлены администратором.";return}
@@ -324,7 +354,7 @@ $("send").onclick=async()=>{
     }
     if(editId){const q=S.reqs.find(x=>x.id==editId);Object.assign(q,{who,dept,con,art,cost,comment,file:fname,status:"pending",note:""});endEdit()}
     else S.reqs.push({id,who,dept,con,art,cost,comment,file:fname,date:new Date().toLocaleDateString("ru-RU"),status:"pending"});
-    save();render();$("who").value="";$("cost").value="";$("cmt").value="";$("att").value="";
+    save();render();$("cost").value="";$("cmt").value="";$("att").value="";
     m.style.color="var(--ok)";m.textContent="Заявка отправлена на рассмотрение.";
   }catch(e){m.textContent="Не удалось отправить заявку с файлом. Попробуйте ещё раз."}
   $("send").disabled=false;
