@@ -225,7 +225,7 @@ function render(){
   $("budgetPanel").style.display=admin?"":"none";
   const staff=!admin&&!fin;
   $("newPanel").style.display=(staff&&me)?"":"none";
-  $("cards").style.display=fin?"none":"";$("deptPanel").style.display=admin?"":"none";
+  $("cards").style.display=(fin||(staff&&!me))?"none":"";$("deptPanel").style.display=admin?"":"none";
   $("artPanel").style.display=admin?"":"none";
   $("loginPanel").style.display=(staff&&!me)?"":"none";
   $("reqPanel").style.display=(staff&&!me)?"none":"";
