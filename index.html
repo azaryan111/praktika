@@ -60,6 +60,15 @@ textarea{resize:vertical}
 .dlg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:80vh;overflow:auto}
 .dlg h3{margin:0 0 4px}.dlg .meta{color:var(--mut);font-size:13px;margin-bottom:14px}.dlg .lbl{font-weight:600;font-size:13px;color:var(--mut);margin:12px 0 4px}.dlg .txt{white-space:pre-wrap;word-break:break-word}.dlg img{max-width:100%;border-radius:8px;margin-top:8px}
 .hr{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#userBox{color:#fff;font-size:14px}#userBox button{padding:5px 10px;font-size:13px;background:#26324d;color:#fff;margin-left:6px}
+.cols{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:860px){.cols{grid-template-columns:1fr}}
+.bank{background:var(--sec);border-radius:14px;padding:18px;margin-top:14px}
+.bank h4{margin:0 0 6px;font-size:17px}
+.bank input[type=file]{background:var(--card)}
+#bankList{margin-top:12px;max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.op{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:400;font-size:14px;line-height:1.35}
+.op:hover{border-color:var(--pri)}.op b{font-weight:600}
+.op .ok2{color:var(--ok);font-weight:600;font-size:12px}.op .no2{color:var(--mut);font-size:12px}
 .msg{margin-top:10px;font-size:14px;color:var(--no);min-height:18px}
 </style>
 </head>
@@ -107,7 +116,7 @@ textarea{resize:vertical}
 
   <div class="panel" id="newPanel">
     <h3>Создать заявку</h3>
-    <div class="form">
+    <div class="cols"><div class="form">
       <label for="who">От кого заявка (ФИО сотрудника)</label>
       <input id="who" placeholder="Иванов Иван Иванович">
       <label for="dept">Выберите кафедру</label>
@@ -125,6 +134,15 @@ textarea{resize:vertical}
       <input id="att" type="file">
       <div class="row" style="margin-top:16px"><button class="p" id="send">Отправить заявку</button><button id="cancelEdit" style="display:none">Отмена</button></div>
       <div class="msg" id="smsg"></div>
+    </div>
+    <div class="bank">
+      <h4>Или загрузите банковскую выписку</h4>
+      <p class="hint" style="margin:0 0 10px">Excel или CSV из банка. Выберите операцию из списка, и сайт сам заполнит контрагента, статью, сумму и комментарий. Всё можно поправить вручную.</p>
+      <input type="file" id="bankFile" accept=".xlsx,.xls,.csv">
+      <div class="row" style="margin-top:10px"><button class="p" id="bankGo">Разобрать выписку</button></div>
+      <div class="msg" id="bmsg"></div>
+      <div id="bankList"></div>
+    </div>
     </div>
   </div>
 
@@ -358,6 +376,62 @@ $("send").onclick=async()=>{
     m.style.color="var(--ok)";m.textContent="Заявка отправлена на рассмотрение.";
   }catch(e){m.textContent="Не удалось отправить заявку с файлом. Попробуйте ещё раз."}
   $("send").disabled=false;
+};
+// ===== банковская выписка =====
+let bankOps=[];
+const toNum=v=>{if(typeof v==="number")return v;const x=parseFloat(String(v??"").replace(/[\s\u00a0]/g,"").replace(",",".").replace(/[^0-9.\-]/g,""));return isNaN(x)?0:x};
+const fdate=v=>v instanceof Date?v.toLocaleDateString("ru-RU"):String(v??"").trim();
+const nrm=x=>String(x||"").toLowerCase().replace(/[«»"'“”]/g,"").replace(/(^|\s)(ооо|оао|зао|пао|ип|ао)(?=\s|$)/g," ").replace(/[^a-zа-яё0-9]+/g," ").trim();
+function findCon(...texts){
+  for(const t of texts){const n=nrm(t);if(n.length<3)continue;
+    const c=S.cons.find(c=>{const m=nrm(c.name);return m.length>=3&&(n.includes(m)||m.includes(n))});
+    if(c)return c}
+  return null}
+function parseBank(rows){
+  const hk=/дата|сумм|дебет|кредит|списан|поступл|расход|контрагент|получател|плательщик|назначен|наименован|комментар/i;
+  const h=rows.findIndex(r=>r.filter(c=>hk.test(String(c))).length>=2);
+  if(h<0)return [];
+  const H=rows[h].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(x=>re.test(x));
+  const cD=col(/дата/),cN=col(/контрагент|получател|наименование/),cP=col(/назначен|комментар|основан/);
+  const cOut=col(/списан|дебет|расход/),cAmt=col(/сумм/);
+  const vals=cOut<0&&cAmt>=0?rows.slice(h+1).map(r=>toNum(r[cAmt])):[];
+  const hasNeg=vals.some(v=>v<0),ops=[];
+  for(let i=h+1;i<rows.length&&ops.length<300;i++){
+    const r=rows[i];let a=0;
+    if(cOut>=0)a=Math.abs(toNum(r[cOut]));
+    else if(cAmt>=0){const v=toNum(r[cAmt]);a=v<0?-v:(hasNeg?0:v)}
+    if(!(a>0))continue;
+    const name=cN>=0?String(r[cN]).trim():"",purpose=cP>=0?String(r[cP]).trim():"";
+    ops.push({date:cD>=0?fdate(r[cD]):"",name,purpose,amount:a,match:findCon(name,purpose)});
+  }
+  return ops.sort((x,y)=>(y.match?1:0)-(x.match?1:0));
+}
+function showOps(){
+  $("bankList").innerHTML=bankOps.slice(0,100).map((o,i)=>`<button class="op" data-op="${i}"><b>${rub(Math.round(o.amount*100)/100)}</b> · ${esc(o.name||"—")}<br><span style="color:var(--mut)">${esc(o.date)}${o.purpose?" · "+esc(o.purpose.slice(0,90)):""}</span><br>${o.match?`<span class="ok2">✓ в бюджете: ${esc(o.match.name)}</span>`:`<span class="no2">контрагента нет в бюджете</span>`}</button>`).join("");
+}
+function useOp(o){
+  $("con").value=o.match?o.match.name:"";$("con").onchange();
+  $("cost").value=Math.round(o.amount);
+  $("cmt").value=(o.purpose||"").trim()+(o.date?" (выписка от "+o.date+")":"");
+  const m=$("bmsg");
+  if(o.match){m.style.color="var(--ok)";m.textContent="Форма заполнена: "+o.match.name+", статья «"+$("art").value+"». Проверьте данные и отправьте заявку."}
+  else{m.style.color="var(--no)";m.textContent="Сумма и комментарий заполнены, но контрагента «"+(o.name||"—")+"» нет в бюджете. Выберите контрагента вручную."}
+}
+$("bankList").onclick=e=>{const b=e.target.closest("[data-op]");if(b)useOp(bankOps[+b.dataset.op])};
+$("bankGo").onclick=async()=>{
+  const f=$("bankFile").files[0],m=$("bmsg");m.style.color="var(--no)";
+  if(!f){m.textContent="Выберите файл выписки.";return}
+  if(!S.cons.length){m.textContent="Сначала администратор должен загрузить бюджет с контрагентами."}
+  try{
+    const buf=await f.arrayBuffer();let wb;
+    if(/\.csv$/i.test(f.name)){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(x){t=new TextDecoder("windows-1251").decode(buf)}wb=XLSX.read(t,{type:"string",raw:true})}
+    else wb=XLSX.read(buf,{type:"array",cellDates:true});
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true});
+    bankOps=parseBank(rows);
+    if(!bankOps.length){$("bankList").innerHTML="";m.textContent="Не нашла в файле расходные операции. Нужны колонки с суммой (или списанием) и контрагентом.";return}
+    showOps();const k=bankOps.filter(o=>o.match).length;
+    m.style.color="var(--ok)";m.textContent="Найдено операций: "+bankOps.length+(S.cons.length?", из них с контрагентами из бюджета: "+k:"")+". Выберите нужную.";
+  }catch(x){m.textContent="Не удалось прочитать файл."}
 };
 $("up").onclick=()=>{
   if(!isAdmin())return;
