@@ -69,6 +69,11 @@ textarea{resize:vertical}
 .op{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:400;font-size:14px;line-height:1.35}
 .op:hover{border-color:var(--pri)}.op b{font-weight:600}
 .op .ok2{color:var(--ok);font-weight:600;font-size:12px}.op .no2{color:var(--mut);font-size:12px}
+.tabs{display:inline-flex;background:var(--sec);border-radius:14px;padding:4px;gap:4px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{background:transparent;padding:10px 20px;border-radius:10px;font-size:15px;color:var(--mut)}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.18)}
+.tabs .cnt{display:inline-block;min-width:22px;padding:1px 7px;margin-left:6px;border-radius:999px;background:var(--line);color:var(--ink);font-size:12px;text-align:center}
+.tabs button.on .cnt{background:var(--pri);color:#fff}
 .msg{margin-top:10px;font-size:14px;color:var(--no);min-height:18px}
 </style>
 </head>
@@ -88,7 +93,7 @@ textarea{resize:vertical}
 
   <div class="panel" id="artPanel">
     <h3>Бюджет по статьям</h3>
-    <div class="wrap"><table><thead><tr><th>Статья доходов/расходов</th><th>Бюджет (план)</th><th>Факт</th><th>Одобренные заявки</th><th>Остаток</th></tr></thead><tbody id="arts"></tbody></table></div>
+    <div class="wrap"><table><thead><tr><th>Статья доходов/расходов</th><th>Бюджет (план)</th><th>Факт</th><th>Одобренные заявки</th><th>Оплачено по выпискам</th><th>Остаток</th></tr></thead><tbody id="arts"></tbody></table></div>
     <div class="empty" id="noart">Статьи пока не загружены. Администратор загружает таблицу бюджета из Excel.</div>
   </div>
 
@@ -114,6 +119,8 @@ textarea{resize:vertical}
     </div>
   </div>
 
+  <div class="stf" id="stf" style="display:none">
+  <div id="colR">
   <div class="panel" id="newPanel">
     <h3>Создать заявку</h3>
     <div class="cols"><div class="form">
@@ -146,18 +153,49 @@ textarea{resize:vertical}
     </div>
   </div>
 
+  </div>
+
+  <div class="panel" id="payPanel" style="display:none">
+    <h3>Оплаченные расходы <span class="month">банковские выписки</span></h3>
+    <p class="hint" style="margin:0 0 12px">Загрузите выписку из банка (Excel или CSV) с уже оплаченными расходами. Сайт найдёт контрагентов из бюджета и вычтет оплаченные суммы из бюджета по их статьям. Добавленные оплаты сразу попадают в режим «Финансы», а список ваших оплат виден во вкладке «Мои выписки» внизу страницы. Если оплата совпадает с одобренной заявкой, заявка помечается оплаченной и не считается дважды.</p>
+    <div class="row"><input type="file" id="payFile" accept=".xlsx,.xls,.csv"><button class="p" id="payGo">Разобрать выписку</button></div>
+    <div class="msg" id="pmsg"></div>
+    <div id="payPrev" style="display:none">
+      <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент в выписке</th><th>Сумма</th><th>Назначение</th><th>Учесть как</th></tr></thead><tbody id="payRows"></tbody></table></div>
+      <div class="row" style="margin-top:12px"><button class="p" id="payAdd">Добавить в учёт</button><button id="payCancel">Отмена</button></div>
+    </div>
+  </div>
+
+  </div>
+  </div>
+
   <div class="panel" id="reqPanel">
     <h3 id="reqTitle">Заявки</h3>
+    <div class="tabs" id="tabs" style="display:none"><button id="tabReq" class="on">Мои заявки <span class="cnt" id="cReq">0</span></button><button id="tabPay">Мои выписки <span class="cnt" id="cPay">0</span></button></div>
+    <div id="paneReq">
     <div class="info" id="finInfo"><div><span>Одобрено заявок</span><b id="finN"></b></div><div><span>На сумму</span><b id="finSum"></b></div></div>
     <div class="info" id="dirInfo"><div><span>Остаток бюджета</span><b id="leftA"></b></div><div><span>До конца месяца</span><b id="daysA"></b></div></div>
     <div class="wrap"><table><thead><tr><th>Дата</th><th>Сотрудник</th><th>Кафедра</th><th class="priv">Контрагент</th><th>Статья</th><th class="adm">Остаток</th><th>Сумма</th><th class="fin">Комментарий</th><th class="fin">Файл</th><th>Статус</th><th></th></tr></thead><tbody id="reqs"></tbody></table></div>
     <div class="empty" id="noreq">Заявок пока нет.</div>
+    </div>
+    <div id="panePay" style="display:none">
+      <div class="info" id="myPayInfo" style="display:flex"><div><span>Добавлено оплат</span><b id="myPayN"></b></div><div><span>На сумму</span><b id="myPaySum"></b></div></div>
+      <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент</th><th>Статья</th><th>Сумма</th><th>Назначение</th><th>Статус</th></tr></thead><tbody id="myPays"></tbody></table></div>
+      <div class="empty" id="noMyPay">У вас пока нет добавленных выписок. Загрузите выписку в блоке «Оплаченные расходы».</div>
+    </div>
   </div>
 
   <div class="panel" id="deptPanel">
     <h3>Одобренные расходы по кафедрам</h3>
     <div class="wrap"><table><thead><tr><th>Кафедра</th><th>Одобрено</th><th class="adm"></th></tr></thead><tbody id="depts"></tbody></table></div>
     <div class="empty" id="nodept">Кафедры не добавлены. Администратор может добавить их в своём режиме.</div>
+  </div>
+
+  <div class="panel" id="finPayPanel" style="display:none">
+    <h3>Оплаченные расходы <span class="month" id="payTotal"></span></h3>
+    <p class="hint" style="margin:0 0 12px">Оплаты из банковских выписок, которые добавили сотрудники. Суммы уже вычтены из бюджета по статьям контрагентов.</p>
+    <div class="wrap"><table><thead><tr><th>Дата</th><th>Добавил</th><th>Контрагент</th><th>Статья</th><th>Сумма</th><th>Назначение</th><th></th></tr></thead><tbody id="pays"></tbody></table></div>
+    <div class="empty" id="nopay">Оплаченных расходов пока нет.</div>
   </div>
 
   <div class="panel" id="addDept" style="display:none">
@@ -175,7 +213,7 @@ textarea{resize:vertical}
 const KEY="college-budget-v2";
 const ADMIN_PASSWORD="123456";   // ← пароль администратора
 const FINANCE_PASSWORD="123456"; // ← пароль режима «Финансы»
-let S={arts:[],depts:[],reqs:[],cons:[]};
+let S={arts:[],depts:[],reqs:[],cons:[],pays:[]};
 // ===== ОБЩАЯ БАЗА (Firebase). Вставьте сюда свои данные из Firebase (см. инструкцию) =====
 const firebaseConfig={
   apiKey:"AIzaSyC24ZfHWV_sFFySiDUsFr03au6M3_qX80I",
@@ -191,6 +229,7 @@ const $=id=>document.getElementById(id);
 const normCon=c=>({name:c.name,items:c.items||(c.arts||[]).map(a=>({art:a,plan:0,fact:0}))});
 S.cons=(S.cons||[]).map(normCon);
 let editId=null;
+let tab="req";
 let me="";try{me=localStorage.getItem("cb-me")||""}catch(e){}
 const key=x=>String(x||"").trim().replace(/\s+/g," ").toLowerCase();
 const rub=n=>n.toLocaleString("ru-RU")+" ₽";
@@ -204,10 +243,11 @@ const pe=PERIOD_END?(([a,b,c])=>new Date(+a,b-1,+c))(PERIOD_END.split("-")):new 
 const days=Math.max(0,Math.round((pe-today)/864e5)+1);
 $("month").textContent="Осталось "+days+" дн.";
 const label={pending:"На рассмотрении",approved:"Одобрена",rejected:"Отклонена",revision:"На доработке"};
-const appr=(f)=>S.reqs.filter(r=>r.status==="approved"&&f(r)).reduce((a,r)=>a+r.cost,0);
+const appr=(f)=>S.reqs.filter(r=>r.status==="approved"&&!r.paid&&f(r)).reduce((a,r)=>a+r.cost,0);
+const paid=(f)=>(S.pays||[]).filter(f).reduce((a,p)=>a+p.amount,0);
 const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
-const artLeft=a=>a.plan-a.fact-appr(r=>r.art===a.name);
-const totals=()=>{const t=sum(S.arts,"plan"),sp=sum(S.arts,"fact")+appr(()=>true);return{t,sp,left:t-sp}};
+const artLeft=a=>a.plan-a.fact-appr(r=>r.art===a.name)-paid(p=>p.art===a.name);
+const totals=()=>{const t=sum(S.arts,"plan"),sp=sum(S.arts,"fact")+appr(()=>true)+paid(p=>S.arts.some(a=>a.name===p.art));return{t,sp,left:t-sp}};
 const opts=(a,e)=>a.length?a.map(x=>`<option>${esc(x)}</option>`).join(""):`<option value="">${e}</option>`;
 
 function actions(r,admin,fin){
@@ -221,9 +261,9 @@ function actions(r,admin,fin){
 function updateConInfo(){
   const c=S.cons.find(x=>x.name===$("con").value),b=$("conInfo");
   if(!c){b.style.display="none";return}
-  const plan=sum(c.items,"plan"),fact=sum(c.items,"fact"),ap=appr(q=>q.con===c.name),left=plan-fact-ap;
+  const plan=sum(c.items,"plan"),fact=sum(c.items,"fact"),ap=appr(q=>q.con===c.name),pd=paid(p=>p.con===c.name),left=plan-fact-ap-pd;
   b.style.display="block";
-  b.innerHTML=`Сумма контрагента: <b>${rub(plan)}</b><br><span style="color:var(--mut)">Факт: ${rub(fact)} · одобрено заявок: ${rub(ap)} · остаток: <b class="${left<0?"neg":""}">${rub(left)}</b></span>`}
+  b.innerHTML=`Сумма контрагента: <b>${rub(plan)}</b><br><span style="color:var(--mut)">Факт: ${rub(fact)} · одобрено заявок: ${rub(ap)} · оплачено: ${rub(pd)} · остаток: <b class="${left<0?"neg":""}">${rub(left)}</b></span>`}
 function leftTxt(n){const a=S.arts.find(x=>x.name===n);if(!a)return "—";const l=artLeft(a);return `<b class="${l<0?"neg":""}">${rub(l)}</b>`}
 function render(){
   const admin=$("mode").value==="admin",fin=$("mode").value==="finance",T=totals();
@@ -250,8 +290,13 @@ function render(){
   $("userBox").style.display=(staff&&me)?"":"none";
   $("userBox").innerHTML=`👤 ${esc(me)} <button id="logout">Выйти</button>`;
   if(me)$("who").value=me;$("who").readOnly=!!me;
-  if(admin)$("artPanel").parentNode.insertBefore($("reqPanel"),$("artPanel"));else $("newPanel").after($("reqPanel"));
+  $("stf").style.display=(staff&&me)?"block":"none";
+  if(admin)$("artPanel").parentNode.insertBefore($("reqPanel"),$("artPanel"));
+  else $("stf").after($("reqPanel"));
   updateConInfo();
+  $("payPanel").style.display=(staff&&me)?"":"none";
+  $("finPayPanel").style.display=fin?"":"none";
+  renderPays();
   document.querySelectorAll(".priv").forEach(e=>e.style.display=(admin||fin)?"":"none");
   document.querySelectorAll(".fin").forEach(e=>e.style.display=fin?"":"none");
   $("finInfo").style.display=fin?"flex":"none";
@@ -262,10 +307,14 @@ function render(){
   $("dirInfo").style.display=admin?"flex":"none";
   $("leftA").textContent=rub(T.left);$("leftA").className=T.left<0?"neg":"";
   $("daysA").textContent=days+" дн.";
-  $("arts").innerHTML=S.arts.map(a=>{const p=appr(r=>r.art===a.name),l=a.plan-a.fact-p;return `<tr><td>${esc(a.name)}</td><td>${rub(a.plan)}</td><td>${rub(a.fact)}</td><td>${rub(p)}</td><td class="${l<0?"neg":""}"><b>${rub(l)}</b></td></tr>`}).join("");
+  $("arts").innerHTML=S.arts.map(a=>{const p=appr(r=>r.art===a.name),pd=paid(q=>q.art===a.name),l=a.plan-a.fact-p-pd;return `<tr><td>${esc(a.name)}</td><td>${rub(a.plan)}</td><td>${rub(a.fact)}</td><td>${rub(p)}</td><td>${rub(pd)}</td><td class="${l<0?"neg":""}"><b>${rub(l)}</b></td></tr>`}).join("");
   $("noart").style.display=S.arts.length?"none":"";
   const priv=admin||fin;
-  $("reqs").innerHTML=list.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${priv?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td class="priv" style="display:${priv?"":"none"}">${esc(r.con||"—")}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${leftTxt(r.art)}</td><td style="white-space:nowrap">${rub(r.cost)}</td><td class="fin" style="display:${fin?"":"none"};max-width:240px;white-space:pre-wrap;word-break:break-word">${esc(r.comment||"—")}</td><td class="fin" style="display:${fin?"":"none"}">${r.file?`<a href="#" class="who" data-view="${r.id}">📎 ${esc(r.file)}</a>`:"—"}</td><td><span class="st ${r.status}">${label[r.status]}</span>${r.note&&(r.status==="revision"||r.status==="rejected")?`<div class="hint" style="margin:4px 0 0;max-width:220px">${esc(r.note)}</div>`:""}</td><td>${actions(r,admin,fin)}</td></tr>`).join("");
+  $("reqs").innerHTML=list.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${priv?`<a href="#" class="who" data-view="${r.id}">${esc(r.who)}</a>`:esc(r.who)}</td><td>${esc(r.dept)}</td><td class="priv" style="display:${priv?"":"none"}">${esc(r.con||"—")}</td><td>${esc(r.art||"—")}</td><td class="adm" style="display:${admin?"":"none"};white-space:nowrap">${leftTxt(r.art)}</td><td style="white-space:nowrap">${rub(r.cost)}</td><td class="fin" style="display:${fin?"":"none"};max-width:240px;white-space:pre-wrap;word-break:break-word">${esc(r.comment||"—")}</td><td class="fin" style="display:${fin?"":"none"}">${r.file?`<a href="#" class="who" data-view="${r.id}">📎 ${esc(r.file)}</a>`:"—"}</td><td><span class="st ${r.status}">${label[r.status]}</span>${r.paid?`<div class="hint" style="margin:4px 0 0">оплачена по выписке</div>`:""}${r.note&&(r.status==="revision"||r.status==="rejected")?`<div class="hint" style="margin:4px 0 0;max-width:220px">${esc(r.note)}</div>`:""}</td><td>${actions(r,admin,fin)}</td></tr>`).join("");
+  const mine=staff&&!!me;
+  $("tabs").style.display=mine?"inline-flex":"none";$("reqTitle").style.display=mine?"none":"";
+  $("paneReq").style.display=(!mine||tab==="req")?"":"none";$("panePay").style.display=(mine&&tab==="pay")?"":"none";
+  $("tabReq").className=tab==="req"?"on":"";$("tabPay").className=tab==="pay"?"on":"";$("cReq").textContent=list.length;
   $("noreq").style.display=list.length?"none":"";$("noreq").textContent=fin?"Одобренных заявок пока нет.":staff?"У вас пока нет заявок.":"Заявок пока нет.";
   $("depts").innerHTML=S.depts.map(d=>`<tr><td>${esc(d.name)}</td><td><b>${rub(appr(r=>r.dept===d.name))}</b></td><td class="adm" style="display:${admin?"":"none"}"><button class="no" data-del="${esc(d.name)}">Удалить</button></td></tr>`).join("");
   $("nodept").style.display=S.depts.length?"none":"";
@@ -286,6 +335,8 @@ const isAdmin=()=>$("mode").value==="admin"&&unlocked.admin;
 const isFin=()=>$("mode").value==="finance"&&unlocked.finance;
 function endEdit(){editId=null;$("send").textContent="Отправить заявку";$("cancelEdit").style.display="none";$("who").value=me;$("cost").value="";$("cmt").value="";$("att").value=""}
 $("cancelEdit").onclick=endEdit;
+$("tabReq").onclick=()=>{tab="req";render()};
+$("tabPay").onclick=()=>{tab="pay";render()};
 function login(){
   const n=$("lname").value.trim().replace(/\s+/g," "),m=$("lmsg");
   if(n.length<2){m.textContent="Введите ФИО.";return}
@@ -393,7 +444,7 @@ function parseBank(rows){
   if(h<0)return [];
   const H=rows[h].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(x=>re.test(x));
   const first=(...res)=>{for(const re of res){const k=col(re);if(k>=0)return k}return -1};
-  const cD=first(/дата/),cP=first(/назначение платежа/,/назначен/,/комментар/,/основан/);
+  const cDoc=first(/номер документа/),cD=first(/дата/),cP=first(/назначение платежа/,/назначен/,/комментар/,/основан/);
   // название контрагента: сначала «Наименование контрагента», затем получателя; номера счетов и ИНН не берём
   const cN=first(/наименование\s+контрагента/,/наименование\s+получателя/,/^контрагент/,/^получатель/);
   const cOut=first(/^дебет$/,/списан/,/расход/,/дебет/),cAmt=first(/сумма в валюте счёта/,/сумм/);
@@ -405,7 +456,7 @@ function parseBank(rows){
     else if(cAmt>=0){const v=toNum(r[cAmt]);a=v<0?-v:(hasNeg?0:v)}
     if(!(a>0))continue;
     const name=cN>=0?String(r[cN]).trim():"",purpose=cP>=0?String(r[cP]).trim():"";
-    ops.push({date:cD>=0?fdate(r[cD]):"",name,purpose,amount:a,match:findCon(name,purpose)});
+    ops.push({date:cD>=0?fdate(r[cD]):"",doc:cDoc>=0?String(r[cDoc]).trim():"",name,purpose,amount:Math.round(a*100)/100,match:findCon(name,purpose)});
   }
   return ops.sort((x,y)=>(y.match?1:0)-(x.match?1:0));
 }
@@ -435,6 +486,69 @@ $("bankGo").onclick=async()=>{
     showOps();const k=bankOps.filter(o=>o.match).length;
     m.style.color="var(--ok)";m.textContent="Найдено операций: "+bankOps.length+(S.cons.length?", из них с контрагентами из бюджета: "+k:"")+". Выберите нужную.";
   }catch(x){m.textContent="Не удалось прочитать файл."}
+};
+// ===== оплаты по выпискам =====
+let payOps=[];
+const canPay=()=>isFin();
+const canUp=()=>$("mode").value==="staff"&&!!me;
+const pairs=()=>S.cons.flatMap(c=>c.items.filter(i=>S.arts.some(a=>a.name===i.art)).map(i=>({con:c.name,art:i.art})));
+const opKey=o=>[o.date,o.amount.toFixed(2),o.doc||"",nrm(o.name)].join("|");
+function renderPays(){
+  const L=S.pays||[];
+  $("pays").innerHTML=L.slice().reverse().map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(p.by||"—")}</td><td>${esc(p.con)}</td><td>${esc(p.art)}</td><td style="white-space:nowrap"><b>${rub(p.amount)}</b></td><td style="max-width:260px">${esc((p.purpose||"").slice(0,100))}</td><td><button class="no" style="padding:6px 10px" data-pdel="${p.id}">Удалить</button></td></tr>`).join("");
+  $("nopay").style.display=L.length?"none":"";
+  $("payTotal").textContent="Всего оплачено: "+rub(sum(L,"amount"));
+  const my=me?L.filter(p=>key(p.by)===key(me)):[];
+  $("myPays").innerHTML=my.slice().reverse().map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(p.con)}</td><td>${esc(p.art)}</td><td style="white-space:nowrap"><b>${rub(p.amount)}</b></td><td style="max-width:240px">${esc((p.purpose||"").slice(0,90))}</td><td><span class="st approved">Передана в Финансы</span></td></tr>`).join("");
+  $("noMyPay").style.display=my.length?"none":"";
+  $("myPayN").textContent=my.length;$("myPaySum").textContent=rub(Math.round(sum(my,"amount")*100)/100);
+  $("cPay").textContent=my.length;
+}
+$("pays").onclick=e=>{
+  const b=e.target.closest("[data-pdel]");if(!b||!canPay())return;
+  if(!confirm("Удалить эту оплату из учёта? Сумма вернётся в бюджет."))return;
+  const id=b.dataset.pdel;
+  S.pays=S.pays.filter(p=>String(p.id)!==id);
+  S.reqs.forEach(r=>{if(String(r.payId)===id){r.paid=false;delete r.payId}});
+  save();render();
+};
+$("payGo").onclick=async()=>{
+  const f=$("payFile").files[0],m=$("pmsg");m.style.color="var(--no)";
+  if(!f){m.textContent="Выберите файл выписки.";return}
+  if(!S.cons.length){m.textContent="Сначала загрузите бюджет с контрагентами.";return}
+  try{
+    const buf=await f.arrayBuffer();let wb;
+    if(/\.csv$/i.test(f.name)){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(x){t=new TextDecoder("windows-1251").decode(buf)}wb=XLSX.read(t,{type:"string",raw:true})}
+    else wb=XLSX.read(buf,{type:"array",cellDates:true});
+    payOps=parseBank(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true}));
+    if(!payOps.length){$("payPrev").style.display="none";m.textContent="Не нашла в файле расходные операции.";return}
+    const have=new Set((S.pays||[]).map(p=>p.key)),ps=pairs();
+    $("payRows").innerHTML=payOps.map((o,i)=>{
+      const dup=have.has(opKey(o)),k=o.match&&!dup?ps.findIndex(x=>x.con===o.match.name):-1;
+      return `<tr><td>${esc(o.date)}</td><td>${esc(o.name||"—")}</td><td style="white-space:nowrap">${rub(o.amount)}</td><td style="max-width:240px">${esc((o.purpose||"").slice(0,90))}</td><td><select data-i="${i}"><option value="">— не учитывать —</option>${ps.map((x,j)=>`<option value="${j}"${j===k?" selected":""}>${esc(x.con)} → ${esc(x.art)}</option>`).join("")}</select>${dup?'<div class="hint" style="margin:4px 0 0">уже учтена ранее</div>':(o.match?'':'<div class="hint" style="margin:4px 0 0">контрагента нет в бюджете</div>')}</td></tr>`}).join("");
+    $("payPrev").style.display="";
+    const n=[...$("payRows").querySelectorAll("select")].filter(x=>x.value!=="").length;
+    m.style.color="var(--ok)";m.textContent="Найдено операций: "+payOps.length+", распознано контрагентов: "+n+". Проверьте и нажмите «Добавить в учёт».";
+  }catch(x){m.textContent="Не удалось прочитать файл."}
+};
+$("payCancel").onclick=()=>{$("payPrev").style.display="none";$("pmsg").textContent="";payOps=[]};
+$("payAdd").onclick=()=>{
+  if(!canUp())return;
+  const ps=pairs(),have=new Set((S.pays||[]).map(p=>p.key));let n=0,sm=0,dup=0,lnk=0;
+  const payAll=payOps.length>0&&payOps.every(o=>have.has(opKey(o)));
+  [...$("payRows").querySelectorAll("select")].forEach((sel,i)=>{
+    if(sel.value==="")return;
+    const o=payOps[+sel.dataset.i],pr=ps[+sel.value],key=opKey(o);
+    if(have.has(key)){dup++;return}
+    const id=Date.now()+i;
+    const rq=S.reqs.find(q=>q.status==="approved"&&!q.paid&&q.con===pr.con&&q.art===pr.art&&Math.abs(q.cost-o.amount)<1);
+    if(rq){rq.paid=true;rq.payId=id;lnk++}
+    S.pays.push({id,key,by:me,date:o.date,name:o.name,con:pr.con,art:pr.art,amount:o.amount,purpose:o.purpose,doc:o.doc});
+    have.add(key);n++;sm+=o.amount;
+  });
+  if(n)tab="pay";save();render();$("payPrev").style.display="none";payOps=[];
+  const m=$("pmsg");m.style.color=n?"var(--ok)":"var(--no)";
+  m.textContent=n?"Добавлено оплат: "+n+" на сумму "+rub(Math.round(sm*100)/100)+(lnk?". Связано с одобренными заявками: "+lnk:"")+(dup?". Пропущено дублей: "+dup:"")+". Оплаты переданы в Финансы, смотрите вкладку «Мои выписки» внизу.":(payAll?"Все операции из этой выписки уже учтены.":"Ничего не добавлено — выберите контрагентов в списке.");
 };
 $("up").onclick=()=>{
   if(!isAdmin())return;
@@ -479,9 +593,9 @@ $("down").onclick=()=>{
   const mn=now.toLocaleDateString("ru-RU",{month:"long"}),ML=mn.charAt(0).toUpperCase()+mn.slice(1);
   const aoa=[["Контрагент","№ Договора","Статья доходов/расходов",ML,""],["","","","План","Факт"]];
   S.arts.forEach(a=>{
-    const pr=[];S.cons.forEach(c=>c.items.filter(i=>i.art===a.name).forEach(i=>pr.push({con:c.name,plan:i.plan,fact:i.fact+appr(q=>q.art===a.name&&q.con===c.name)})));
+    const pr=[];S.cons.forEach(c=>c.items.filter(i=>i.art===a.name).forEach(i=>pr.push({con:c.name,plan:i.plan,fact:i.fact+appr(q=>q.art===a.name&&q.con===c.name)+paid(q=>q.art===a.name&&q.con===c.name)})));
     pr.forEach(x=>aoa.push([x.con,"",a.name,x.plan,x.fact]));
-    const lp=a.plan-sum(pr,"plan"),lf=a.fact+appr(q=>q.art===a.name)-sum(pr,"fact");
+    const lp=a.plan-sum(pr,"plan"),lf=a.fact+appr(q=>q.art===a.name)+paid(q=>q.art===a.name)-sum(pr,"fact");
     if(!pr.length||lp||lf)aoa.push(["","",a.name,lp,lf]);
   });
   const bs=XLSX.utils.aoa_to_sheet(aoa);
@@ -489,13 +603,14 @@ $("down").onclick=()=>{
   bs["!cols"]=[{wch:30},{wch:14},{wch:28},{wch:12},{wch:12}];
   XLSX.utils.book_append_sheet(wb,bs,"Бюджет");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.reqs.map(r=>({"Дата":r.date,"Сотрудник":r.who,"Кафедра":r.dept,"Контрагент":r.con||"","Статья":r.art||"","Сумма":r.cost,"Статус":label[r.status]}))),"Заявки");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((S.pays||[]).map(p=>({"Дата":p.date,"Контрагент":p.con,"Статья":p.art,"Сумма":p.amount,"Назначение":p.purpose}))),"Оплаты");
   XLSX.writeFile(wb,"budget.xlsx");
 };
 if(dbRef){
   $("sync").textContent="Подключение…";
   dbRef.on("value",snap=>{
     const v=snap.val()||{};
-    S={arts:v.arts||[],depts:v.depts||[],reqs:v.reqs||[],cons:(v.cons||[]).map(normCon)};
+    S={arts:v.arts||[],depts:v.depts||[],reqs:v.reqs||[],cons:(v.cons||[]).map(normCon),pays:v.pays||[]};
     $("sync").textContent="Общая база подключена";render();
   },()=>{$("sync").textContent="Нет доступа к базе";});
 }else{$("sync").textContent="Данные только на этом устройстве";}
