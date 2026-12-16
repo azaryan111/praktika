@@ -389,11 +389,14 @@ function findCon(...texts){
   return null}
 function parseBank(rows){
   const hk=/дата|сумм|дебет|кредит|списан|поступл|расход|контрагент|получател|плательщик|назначен|наименован|комментар/i;
-  const h=rows.findIndex(r=>r.filter(c=>hk.test(String(c))).length>=2);
+  const h=rows.findIndex(r=>r.filter(c=>hk.test(String(c))).length>=3);
   if(h<0)return [];
   const H=rows[h].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(x=>re.test(x));
-  const cD=col(/дата/),cN=col(/контрагент|получател|наименование/),cP=col(/назначен|комментар|основан/);
-  const cOut=col(/списан|дебет|расход/),cAmt=col(/сумм/);
+  const first=(...res)=>{for(const re of res){const k=col(re);if(k>=0)return k}return -1};
+  const cD=first(/дата/),cP=first(/назначение платежа/,/назначен/,/комментар/,/основан/);
+  // название контрагента: сначала «Наименование контрагента», затем получателя; номера счетов и ИНН не берём
+  const cN=first(/наименование\s+контрагента/,/наименование\s+получателя/,/^контрагент/,/^получатель/);
+  const cOut=first(/^дебет$/,/списан/,/расход/,/дебет/),cAmt=first(/сумма в валюте счёта/,/сумм/);
   const vals=cOut<0&&cAmt>=0?rows.slice(h+1).map(r=>toNum(r[cAmt])):[];
   const hasNeg=vals.some(v=>v<0),ops=[];
   for(let i=h+1;i<rows.length&&ops.length<300;i++){
