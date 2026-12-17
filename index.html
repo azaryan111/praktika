@@ -205,7 +205,7 @@ textarea{resize:vertical}
     <div class="row"><input type="file" id="regFile" accept=".xlsx,.xls,.csv"><button class="p" id="regGo">Разобрать реестр</button></div>
     <div class="msg" id="rmsg"></div>
     <div id="regPrev" style="display:none">
-      <div class="wrap"><table><thead><tr><th>Контрагент</th><th>№ договора</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th></tr></thead><tbody id="regRows"></tbody></table></div>
+      <div class="wrap"><table><thead><tr><th>Контрагент</th><th>№ договора</th><th>Статья</th><th>Бюджет статьи</th><th>Уже использовано</th><th>Остаток</th><th>Период</th><th>Сумма</th><th>Комментарий</th></tr></thead><tbody id="regRows"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="p" id="regAdd">Отправить на согласование</button><button id="regCancel">Отмена</button></div>
     </div>
     <h3 style="margin-top:24px">Записи реестра</h3>
@@ -545,21 +545,55 @@ function parseRegistry(rows){
   if(h<0)return [];
   const H=rows[h].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(x=>re.test(x));
   const first=(...res)=>{for(const re of res){const k=col(re);if(k>=0)return k}return -1};
-  // статья: берём колонку «Статья», а если её нет — «Назначение» (платежа), как в примере заказчика
   const cCon=first(/контрагент/),cArt=first(/^статья/,/назначен/),cAmt=first(/сумм/),cPer=first(/период/,/месяц/),cCom=first(/комментар/,/основан/),cDoc=first(/№\s*договор/,/номер\s*договор/,/договор/);
   const out=[];
   for(let i=h+1;i<rows.length&&out.length<300;i++){
     const r=rows[i],con=cCon>=0?String(r[cCon]??"").trim():"",art=cArt>=0?String(r[cArt]??"").trim():"";
     const amt=cAmt>=0?toNum(r[cAmt]):0;
-    if(!con||!art||!(amt>0))continue;
+    if(!con||!(amt>0))continue;
     const period=(cPer>=0&&String(r[cPer]).trim())?String(r[cPer]).trim():curMonthLabel();
     const comment=cCom>=0?String(r[cCom]??"").trim():"";
     const doc=cDoc>=0?String(r[cDoc]??"").trim():"";
-    out.push({con,art,doc,amount:Math.round(amt*100)/100,period,comment});
+    out.push({con,art,doc,amount:Math.round(amt*100)/100,period,comment,selectedArt:""});
   }
   return out;
 }
-const regKey=o=>[nrm(o.con),nrm(o.art),o.amount.toFixed(2),o.period,o.doc||""].join("|");
+const regKey=o=>[nrm(o.con),nrm(o.selectedArt||o.art),o.amount.toFixed(2),o.period,o.doc||""].join("|");
+function regConArts(o){
+  const c=(S.cons||[]).find(x=>nrm(x.name)===nrm(o.con));
+  return c?(c.items||[]).map(i=>i.art).filter(a=>S.arts.some(x=>x.name===a)):[];
+}
+function regSelectedArt(o){
+  const c=(S.cons||[]).find(x=>nrm(x.name)===nrm(o.con));
+  const allowed=regConArts(o),all=S.arts.map(a=>a.name);
+  if(o.selectedArt&&all.includes(o.selectedArt))return o.selectedArt;
+  if(!c)return "";
+  if(allowed.length){
+    if(o.art&&allowed.includes(o.art))return o.art;
+    if(allowed.length===1)return allowed[0];
+  }
+  return "";
+}
+function regArticleStats(name){
+  const a=S.arts.find(x=>x.name===name);if(!a)return {plan:0,used:0,left:0};
+  const used=a.fact+appr(r=>r.art===name)+paid(p=>p.art===name)+regAppr(r=>r.art===name);
+  return {plan:a.plan,used,left:a.plan-used};
+}
+function renderRegPreview(){
+  const haveKeys=new Set((S.regs||[]).map(regKey)),seen=new Set();
+  $("regRows").innerHTML=regOps.map((o,i)=>{
+    const selected=regSelectedArt(o);o.selectedArt=selected;
+    const allowed=regConArts(o),options=allowed.length?allowed:S.arts.map(a=>a.name);
+    const stats=regArticleStats(selected),dup=haveKeys.has(regKey(o))||seen.has(regKey(o));seen.add(regKey(o));
+    const select=options.length?`<select data-reg-art="${i}" style="min-width:190px"><option value="">Выберите статью</option>${options.map(a=>`<option value="${esc(a)}" ${a===selected?"selected":""}>${esc(a)}</option>`).join("")}</select>`:`<span class="hint">Сначала загрузите общий бюджет</span>`;
+    return `<tr><td>${esc(o.con)}${allowed.length?'<div class="hint">Статья контрагента</div>':(S.cons.some(c=>nrm(c.name)===nrm(o.con))?'':'<div class="hint">Контрагент не найден — выберите статью из общего списка</div>')}</td><td>${esc(o.doc||"—")}</td><td>${select}${dup?'<div class="hint" style="margin:4px 0 0">уже отправлена ранее, будет пропущена</div>':""}</td><td>${selected?rub(stats.plan):"—"}</td><td>${selected?rub(stats.used):"—"}</td><td>${selected?`<b class="${stats.left<0?"neg":""}">${rub(stats.left)}</b>`:"—"}</td><td>${esc(o.period)}</td><td style="white-space:nowrap">${rub(o.amount)}</td><td style="max-width:220px">${esc(o.comment||"—")}</td></tr>`;
+  }).join("");
+}
+$("regRows").onchange=e=>{
+  const sel=e.target.closest("select[data-reg-art]");if(!sel)return;
+  const o=regOps[+sel.dataset.regArt];if(!o)return;
+  o.selectedArt=sel.value;renderRegPreview();
+};
 $("regGo").onclick=async()=>{
   if(!isFin())return;
   const f=$("regFile").files[0],m=$("rmsg");m.style.color="var(--no)";
@@ -569,29 +603,29 @@ $("regGo").onclick=async()=>{
     if(/\.csv$/i.test(f.name)){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(x){t=new TextDecoder("windows-1251").decode(buf)}wb=XLSX.read(t,{type:"string",raw:true})}
     else wb=XLSX.read(buf,{type:"array",cellDates:true});
     regOps=parseRegistry(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true}));
-    if(!regOps.length){$("regPrev").style.display="none";m.textContent="Не нашла в файле строк с контрагентом, статьёй и суммой.";return}
-    const haveKeys=new Set((S.regs||[]).map(regKey)),seen=new Set();
-    $("regRows").innerHTML=regOps.map(o=>{
-      const dup=haveKeys.has(regKey(o))||seen.has(regKey(o));seen.add(regKey(o));
-      return `<tr><td>${esc(o.con)}</td><td>${esc(o.doc||"—")}</td><td>${esc(o.art)}</td><td>${esc(o.period)}</td><td style="white-space:nowrap">${rub(o.amount)}</td><td style="max-width:220px">${esc(o.comment||"—")}${dup?'<div class="hint" style="margin:4px 0 0">уже отправлена ранее, будет пропущена</div>':""}</td></tr>`}).join("");
+    if(!regOps.length){$("regPrev").style.display="none";m.textContent="Не нашла в файле строк с контрагентом и суммой.";return}
+    renderRegPreview();
     $("regPrev").style.display="";
-    m.style.color="var(--ok)";m.textContent="Найдено записей: "+regOps.length+". Проверьте и отправьте на согласование директору.";
+    m.style.color="var(--ok)";m.textContent="Найдено записей: "+regOps.length+". Проверьте статьи, бюджет и остаток, затем отправьте на согласование директору.";
   }catch(x){m.textContent="Не удалось прочитать файл."}
 };
 $("regCancel").onclick=()=>{$("regPrev").style.display="none";$("rmsg").textContent="";regOps=[]};
 $("regAdd").onclick=()=>{
   if(!isFin()||!regOps.length)return;
+  const missing=regOps.filter(o=>!regSelectedArt(o));
+  if(missing.length){const m=$("rmsg");m.style.color="var(--no)";m.textContent="Выберите статью для каждой записи реестра перед отправкой.";return}
   const dt=new Date().toLocaleDateString("ru-RU");
   const have=new Set((S.regs||[]).map(regKey));let n=0,dup=0;
   regOps.forEach((o,i)=>{
-    const k=regKey(o);
+    const art=regSelectedArt(o),item={...o,selectedArt:art};
+    const k=regKey(item);
     if(have.has(k)){dup++;return}
-    S.regs=S.regs||[];S.regs.push({id:Date.now()+i,key:k,date:dt,con:o.con,art:o.art,doc:o.doc||"",period:o.period,amount:o.amount,comment:o.comment,status:"pending",note:""});
+    S.regs=S.regs||[];S.regs.push({id:Date.now()+i,key:k,date:dt,con:o.con,art,doc:o.doc||"",period:o.period,amount:o.amount,comment:o.comment,status:"pending",note:""});
     have.add(k);n++;
   });
   save();render();$("regPrev").style.display="none";regOps=[];
   const m=$("rmsg");
-  if(n){m.style.color="var(--ok)";m.textContent="Отправлено на согласование директору: "+n+(dup?", пропущено как уже отправленные дубли: "+dup:"")+". Как только директор подтвердит, записи появятся здесь со статусом «Подтверждена»."}
+  if(n){m.style.color="var(--ok)";m.textContent="Отправлено на согласование директору: "+n+(dup?", пропущено как уже отправленные дубли: "+dup:"")+"."}
   else{m.style.color="var(--no)";m.textContent="Все эти оплаты уже были отправлены ранее, ничего нового не добавлено."}
 };
 function renderRegs(){
