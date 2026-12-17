@@ -83,7 +83,7 @@ textarea{resize:vertical}
 <body>
 <header>
   <div><h1>БЮДЖЕТ КОЛЛЕДЖА</h1><p>Система учёта расходов по статьям</p></div>
-  <div class="hr"><span id="userBox" style="display:none"></span><select id="mode"><option value="staff">Сотрудник</option><option value="admin">Директор</option><option value="finance">Бухгалтер</option></select></div>
+  <div class="hr"><span id="userBox" style="display:none"></span><select id="mode"><option value="staff">Сотрудник</option><option value="admin">Администрато</option><option value="finance">Бухгалтер</option></select></div>
 </header>
 <main>
   <h2>Управление бюджетом</h2>
@@ -101,7 +101,7 @@ textarea{resize:vertical}
   </div>
 
   <div class="panel" id="budgetPanel" style="display:none">
-    <h3>Загрузка и выгрузка бюджета <span class="month">Директор</span></h3>
+    <h3>Загрузка и выгрузка бюджета <span class="month">Режим администратора</span></h3>
     <div class="row">
       <input type="file" id="file" accept=".xlsx,.xls,.csv">
       <button class="p" id="up">Загрузить бюджет</button>
@@ -205,7 +205,7 @@ textarea{resize:vertical}
     <div class="row"><input type="file" id="regFile" accept=".xlsx,.xls,.csv"><button class="p" id="regGo">Разобрать реестр</button></div>
     <div class="msg" id="rmsg"></div>
     <div id="regPrev" style="display:none">
-      <div class="wrap"><table><thead><tr><th>Контрагент</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th></tr></thead><tbody id="regRows"></tbody></table></div>
+      <div class="wrap"><table><thead><tr><th>Контрагент</th><th>№ договора</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th></tr></thead><tbody id="regRows"></tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="p" id="regAdd">Отправить на согласование</button><button id="regCancel">Отмена</button></div>
     </div>
     <h3 style="margin-top:24px">Записи реестра</h3>
@@ -214,7 +214,7 @@ textarea{resize:vertical}
       <span class="pfl">Период:</span><input type="date" id="regFromAcc"><span class="pf-dash">—</span><input type="date" id="regToAcc">
       <button type="button" id="regResetAcc">Сбросить</button>
     </div>
-    <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th><th>Статус</th></tr></thead><tbody id="regListAcc"></tbody></table></div>
+    <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент</th><th>№ договора</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th><th>Статус</th></tr></thead><tbody id="regListAcc"></tbody></table></div>
     <div class="empty" id="noRegAcc">Записей пока нет.</div>
   </div>
 
@@ -225,7 +225,7 @@ textarea{resize:vertical}
       <span class="pfl">Период:</span><input type="date" id="regFromAdm"><span class="pf-dash">—</span><input type="date" id="regToAdm">
       <button type="button" id="regResetAdm">Сбросить</button>
     </div>
-    <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th><th>Статус</th><th></th></tr></thead><tbody id="regListAdm"></tbody></table></div>
+    <div class="wrap"><table><thead><tr><th>Дата</th><th>Контрагент</th><th>№ договора</th><th>Статья</th><th>Период</th><th>Сумма</th><th>Комментарий</th><th>Статус</th><th></th></tr></thead><tbody id="regListAdm"></tbody></table></div>
     <div class="empty" id="noRegAdm">Записей реестра пока нет.</div>
   </div>
 
@@ -546,7 +546,7 @@ function parseRegistry(rows){
   const H=rows[h].map(c=>String(c).toLowerCase()),col=re=>H.findIndex(x=>re.test(x));
   const first=(...res)=>{for(const re of res){const k=col(re);if(k>=0)return k}return -1};
   // статья: берём колонку «Статья», а если её нет — «Назначение» (платежа), как в примере заказчика
-  const cCon=first(/контрагент/),cArt=first(/^статья/,/назначен/),cAmt=first(/сумм/),cPer=first(/период/,/месяц/),cCom=first(/комментар/,/основан/);
+  const cCon=first(/контрагент/),cArt=first(/^статья/,/назначен/),cAmt=first(/сумм/),cPer=first(/период/,/месяц/),cCom=first(/комментар/,/основан/),cDoc=first(/№\s*договор/,/номер\s*договор/,/договор/);
   const out=[];
   for(let i=h+1;i<rows.length&&out.length<300;i++){
     const r=rows[i],con=cCon>=0?String(r[cCon]??"").trim():"",art=cArt>=0?String(r[cArt]??"").trim():"";
@@ -554,10 +554,12 @@ function parseRegistry(rows){
     if(!con||!art||!(amt>0))continue;
     const period=(cPer>=0&&String(r[cPer]).trim())?String(r[cPer]).trim():curMonthLabel();
     const comment=cCom>=0?String(r[cCom]??"").trim():"";
-    out.push({con,art,amount:Math.round(amt*100)/100,period,comment});
+    const doc=cDoc>=0?String(r[cDoc]??"").trim():"";
+    out.push({con,art,doc,amount:Math.round(amt*100)/100,period,comment});
   }
   return out;
 }
+const regKey=o=>[nrm(o.con),nrm(o.art),o.amount.toFixed(2),o.period,o.doc||""].join("|");
 $("regGo").onclick=async()=>{
   if(!isFin())return;
   const f=$("regFile").files[0],m=$("rmsg");m.style.color="var(--no)";
@@ -568,7 +570,10 @@ $("regGo").onclick=async()=>{
     else wb=XLSX.read(buf,{type:"array",cellDates:true});
     regOps=parseRegistry(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true}));
     if(!regOps.length){$("regPrev").style.display="none";m.textContent="Не нашла в файле строк с контрагентом, статьёй и суммой.";return}
-    $("regRows").innerHTML=regOps.map(o=>`<tr><td>${esc(o.con)}</td><td>${esc(o.art)}</td><td>${esc(o.period)}</td><td style="white-space:nowrap">${rub(o.amount)}</td><td style="max-width:220px">${esc(o.comment||"—")}</td></tr>`).join("");
+    const haveKeys=new Set((S.regs||[]).map(regKey)),seen=new Set();
+    $("regRows").innerHTML=regOps.map(o=>{
+      const dup=haveKeys.has(regKey(o))||seen.has(regKey(o));seen.add(regKey(o));
+      return `<tr><td>${esc(o.con)}</td><td>${esc(o.doc||"—")}</td><td>${esc(o.art)}</td><td>${esc(o.period)}</td><td style="white-space:nowrap">${rub(o.amount)}</td><td style="max-width:220px">${esc(o.comment||"—")}${dup?'<div class="hint" style="margin:4px 0 0">уже отправлена ранее, будет пропущена</div>':""}</td></tr>`}).join("");
     $("regPrev").style.display="";
     m.style.color="var(--ok)";m.textContent="Найдено записей: "+regOps.length+". Проверьте и отправьте на согласование директору.";
   }catch(x){m.textContent="Не удалось прочитать файл."}
@@ -577,12 +582,20 @@ $("regCancel").onclick=()=>{$("regPrev").style.display="none";$("rmsg").textCont
 $("regAdd").onclick=()=>{
   if(!isFin()||!regOps.length)return;
   const dt=new Date().toLocaleDateString("ru-RU");
-  regOps.forEach((o,i)=>{S.regs=S.regs||[];S.regs.push({id:Date.now()+i,date:dt,con:o.con,art:o.art,period:o.period,amount:o.amount,comment:o.comment,status:"pending",note:""})});
-  const n=regOps.length;save();render();$("regPrev").style.display="none";regOps=[];
-  $("rmsg").style.color="var(--ok)";$("rmsg").textContent="Отправлено на согласование директору: "+n+". Как только директор подтвердит, записи появятся здесь со статусом «Подтверждена».";
+  const have=new Set((S.regs||[]).map(regKey));let n=0,dup=0;
+  regOps.forEach((o,i)=>{
+    const k=regKey(o);
+    if(have.has(k)){dup++;return}
+    S.regs=S.regs||[];S.regs.push({id:Date.now()+i,key:k,date:dt,con:o.con,art:o.art,doc:o.doc||"",period:o.period,amount:o.amount,comment:o.comment,status:"pending",note:""});
+    have.add(k);n++;
+  });
+  save();render();$("regPrev").style.display="none";regOps=[];
+  const m=$("rmsg");
+  if(n){m.style.color="var(--ok)";m.textContent="Отправлено на согласование директору: "+n+(dup?", пропущено как уже отправленные дубли: "+dup:"")+". Как только директор подтвердит, записи появятся здесь со статусом «Подтверждена»."}
+  else{m.style.color="var(--no)";m.textContent="Все эти оплаты уже были отправлены ранее, ничего нового не добавлено."}
 };
 function renderRegs(){
-  const row=(r,withActions)=>`<tr><td>${esc(r.date)}</td><td>${esc(r.con)}</td><td>${esc(r.art)}</td><td>${esc(r.period)}</td><td style="white-space:nowrap"><b>${rub(r.amount)}</b></td><td style="max-width:200px">${esc(r.comment||"—")}</td><td><span class="st ${r.status}">${regLabel[r.status]}</span>${r.note?`<div class="hint" style="margin:4px 0 0;max-width:200px">${esc(r.note)}</div>`:""}</td>${withActions?`<td>${r.status==="pending"?`<div class="acts"><button class="ok" data-ra="approved" data-id="${r.id}">Подтвердить</button><button class="no" data-ra="rejected" data-id="${r.id}">Отклонить</button></div>`:r.status==="rejected"?`<div class="acts"><button class="ok" data-ra="approved" data-id="${r.id}">Подтвердить</button></div>`:`<div class="acts"><button class="no" data-ra="rejected" data-id="${r.id}">Отклонить</button></div>`}</td>`:""}</tr>`;
+  const row=(r,withActions)=>`<tr><td>${esc(r.date)}</td><td>${esc(r.con)}</td><td>${esc(r.doc||"—")}</td><td>${esc(r.art)}</td><td>${esc(r.period)}</td><td style="white-space:nowrap"><b>${rub(r.amount)}</b></td><td style="max-width:200px">${esc(r.comment||"—")}</td><td><span class="st ${r.status}">${regLabel[r.status]}</span>${r.note?`<div class="hint" style="margin:4px 0 0;max-width:200px">${esc(r.note)}</div>`:""}</td>${withActions?`<td>${r.status==="pending"?`<div class="acts"><button class="ok" data-ra="approved" data-id="${r.id}">Подтвердить</button><button class="no" data-ra="rejected" data-id="${r.id}">Отклонить</button></div>`:r.status==="rejected"?`<div class="acts"><button class="ok" data-ra="approved" data-id="${r.id}">Подтвердить</button></div>`:`<div class="acts"><button class="no" data-ra="rejected" data-id="${r.id}">Отклонить</button></div>`}</td>`:""}</tr>`;
   if($("regFilterAcc")){
     const ff=$("regFilterAcc").value,from=$("regFromAcc").value,to=$("regToAcc").value;
     const L=(S.regs||[]).filter(x=>(ff==="all"||x.status===ff)&&inRange(x.date,from,to));
@@ -725,7 +738,7 @@ $("down").onclick=()=>{
   XLSX.utils.book_append_sheet(wb,bs,"Бюджет");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.reqs.map(r=>({"Дата":r.date,"Сотрудник":r.who,"Кафедра":r.dept,"Контрагент":r.con||"","Статья":r.art||"","Сумма":r.cost,"Статус":label[r.status]}))),"Заявки");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((S.pays||[]).map(p=>({"Дата":p.date,"Контрагент":p.con,"Статья":p.art,"Сумма":p.amount,"Назначение":p.purpose}))),"Оплаты");
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((S.regs||[]).map(r=>({"Дата":r.date,"Контрагент":r.con,"Статья":r.art,"Период":r.period,"Сумма":r.amount,"Комментарий":r.comment,"Статус":regLabel[r.status]}))),"Реестр");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((S.regs||[]).map(r=>({"Дата":r.date,"Контрагент":r.con,"№ договора":r.doc||"","Статья":r.art,"Период":r.period,"Сумма":r.amount,"Комментарий":r.comment,"Статус":regLabel[r.status]}))),"Реестр");
   XLSX.writeFile(wb,"budget.xlsx");
 };
 if(dbRef){
